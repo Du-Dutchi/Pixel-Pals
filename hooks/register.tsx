@@ -4,7 +4,7 @@ import { makeColors } from './make-colors.js'
 import { buildScene, seasonOf, timeOfDay, weatherKind } from './scene.js'
 import type { Season, Weather, WeatherKind } from './scene.js'
 import { FESTIVAL_NAMES, FESTIVALS, festivalNote, festivalOn } from './festive.js'
-import { BILLBOARD_H, BILLBOARD_W, buildBillboard } from './billboard.js'
+import { buildBillboard, withBillboard } from './billboard.js'
 import type { Festival } from './festive.js'
 
 // Warm clay and cream by day, a plum night sky after dark.
@@ -412,7 +412,7 @@ export const register: Register = on => {
     if (e.surface !== 'desktop' && e.surface !== 'mobile') {
       return next(e)
     }
-    const { Box, Svg } = $.ui.resolve(e)
+    const { Svg } = $.ui.resolve(e)
     const place = await placeOf($)
     const w = await storedWeather($, place)
     const tick = Number((await $.store.get('tick')) ?? 0)
@@ -442,35 +442,21 @@ export const register: Register = on => {
     }
     const seed = (tick * 2654435761 + shuffle) >>> 0
 
-    const scene = (
+    const sceneSource = buildScene({ hour, seed, weather, season, festival })
+    const sceneAlt = `A pixel-art platformer on a ${kind} ${season} ${timeOfDay(hour)}${festival ? `, dressed up for ${FESTIVAL_NAMES[festival]},` : ''} where little clay-colored critters play, nap, dance and help each other`
+
+    // On the desktop, the usage limits stand on a billboard at the bottom right. The desktop only
+    // animates a backdrop that is one bare Svg, so the sign is drawn inside the scene's markup.
+    const bars = e.surface === 'desktop' ? barsFrom(((await $.store.get('limits')) as Limit[] | undefined) ?? []) : []
+    if (bars.length === 0) return <Svg source={sceneSource} alt={sceneAlt} isInteractive />
+    const used = bars.map(b => `${b.label === '5h' ? '5-hour' : 'weekly'} limit ${Math.round(b.used)}% used`).join(', ')
+    const sign = buildBillboard(bars.map(b => ({ label: b.label, used: b.used, color: b.color, dark: b.dark })))
+    return (
       <Svg
-        source={buildScene({ hour, seed, weather, season, festival })}
-        alt={`A pixel-art platformer on a ${kind} ${season} ${timeOfDay(hour)}${festival ? `, dressed up for ${FESTIVAL_NAMES[festival]},` : ''} where little clay-colored critters play, nap, dance and help each other`}
+        source={withBillboard(sceneSource, sign, 340, 12, 36)}
+        alt={`${sceneAlt}, with a billboard of hearts: ${used}`}
         isInteractive
       />
-    )
-
-    // On the desktop, the usage limits stand on a billboard at the bottom right, its own small
-    // drawing, so a new reading redraws the sign and leaves the scene running.
-    const bars = e.surface === 'desktop' ? barsFrom(((await $.store.get('limits')) as Limit[] | undefined) ?? []) : []
-    if (bars.length === 0) return scene
-    const width = 340
-    const height = Math.round((width * BILLBOARD_H) / BILLBOARD_W)
-    const used = bars.map(b => `${b.label === '5h' ? '5-hour' : 'weekly'} limit ${Math.round(b.used)}% used`).join(', ')
-    return (
-      <Box position="relative" width="100%" height="100%">
-        <Box position="absolute" top={0} left={0} right={0} bottom={0}>
-          {scene}
-        </Box>
-        <Box position="absolute" right={3} bottom={9}>
-          <Svg
-            source={buildBillboard(bars.map(b => ({ label: b.label, used: b.used, color: b.color, dark: b.dark })))}
-            alt={`A billboard of hearts: ${used}`}
-            width={width}
-            height={height}
-          />
-        </Box>
-      </Box>
     )
   })
 }

@@ -24,10 +24,13 @@ test('desktop: the limits stand on a billboard over the scene', async ($, on) =>
   mock.store(on, { limits: LIMITS })
   const ui = await $.ui.mount({ plugin: 'pixel-pals', surface: 'desktop', component: 'Backdrop', props: BACKDROP })
   const tree = await ui.drawn()
-  expect(tree).toMatchObject({ type: 'Box' })
+  // one bare Svg, the only backdrop the desktop animates
+  expect(tree).toMatchObject({ type: 'Svg' })
   const all = flat(tree)
   expect(all).toContain('5-hour limit 28% used, weekly limit 8% used')
   expect(all).toContain('A pixel-art platformer')
+  expect(all).toContain('class="bb-sign"')
+  expect(all).toContain('preserveAspectRatio="xMidYMid slice"')
   await ui.unmount()
 })
 

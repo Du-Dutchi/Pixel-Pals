@@ -138,10 +138,26 @@ export function buildBillboard(bars: Bar[]): string {
   s += `<g transform="translate(${W - 96} ${top - 32})"><g class="peek">${pal}</g></g>`
 
   const css =
-    '.low { animation: low 1.4s ease-in-out infinite; } ' +
-    '@keyframes low { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } } ' +
-    '.peek { animation: peek 6s ease-in-out infinite; } ' +
-    '@keyframes peek { 0%,70%,100% { transform: translateY(0); } 80%,90% { transform: translateY(-6px); } }'
+    '.bb-low { animation: bb-low 1.4s ease-in-out infinite; } ' +
+    '@keyframes bb-low { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } } ' +
+    '.bb-peek { animation: bb-peek 6s ease-in-out infinite; } ' +
+    '@keyframes bb-peek { 0%,70%,100% { transform: translateY(0); } 80%,90% { transform: translateY(-6px); } }'
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges"><style>${css}</style>${s}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges"><style>${css}</style>${s.replaceAll('class="low"', 'class="bb-low"').replaceAll('class="peek"', 'class="bb-peek"')}</svg>`
+}
+
+/**
+ * One drawing holding the scene and the billboard pinned to its bottom right corner, a fixed
+ * size in CSS pixels whatever the window. The desktop only animates a backdrop that is a single
+ * Svg, so the sign lives inside the scene's own markup rather than in a layout around it.
+ */
+export function withBillboard(scene: string, sign: string, width: number, right: number, bottom: number): string {
+  const height = Math.round((width * BILLBOARD_H) / BILLBOARD_W)
+  // A zero-size anchor at the bottom right corner, with the sign hung up and to the left of it.
+  const sign2 = sign.replace(
+    `width="${BILLBOARD_W}" height="${BILLBOARD_H}"`,
+    `class="bb-sign" x="${-(width + right)}" y="${-(height + bottom)}" width="${width}" height="${height}"`,
+  )
+  const pinned = `<svg x="100%" y="100%" width="1" height="1" overflow="visible">${sign2}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">${scene}${pinned}</svg>`
 }

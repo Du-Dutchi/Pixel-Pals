@@ -453,7 +453,7 @@ export const register: Register = on => {
     const sign = buildBillboard(bars.map(b => ({ label: b.label, used: b.used, color: b.color, dark: b.dark })))
     return (
       <Svg
-        source={withBillboard(sceneSource, sign, 340, 12, 36)}
+        source={withBillboard(sceneSource, sign, 460, 40, 70)}
         alt={`${sceneAlt}, with a billboard of hearts: ${used}`}
         isInteractive
       />

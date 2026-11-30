@@ -146,18 +146,24 @@ export function buildBillboard(bars: Bar[]): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges"><style>${css}</style>${s.replaceAll('class="low"', 'class="bb-low"').replaceAll('class="peek"', 'class="bb-peek"')}</svg>`
 }
 
+// The frame the sign is pinned in: the same proportions as the scene, fitted whole into the
+// window and pushed to its bottom right corner, so the sign is always on screen.
+const FRAME_W = 2400
+const FRAME_H = 1400
+
 /**
- * One drawing holding the scene and the billboard pinned to its bottom right corner, a fixed
- * size in CSS pixels whatever the window. The desktop only animates a backdrop that is a single
- * Svg, so the sign lives inside the scene's own markup rather than in a layout around it.
+ * One drawing holding the scene and the billboard pinned to its bottom right corner. The desktop
+ * only animates a backdrop that is a single Svg, so the sign lives inside the scene's own markup
+ * rather than in a layout around it. Sizes are in frame units (a 1920 wide window is about 0.8 px
+ * each). Only viewBox and preserveAspectRatio place it: the desktop drops a sign hung outside a
+ * zero-size anchor with overflow, leaving the corner bare.
  */
 export function withBillboard(scene: string, sign: string, width: number, right: number, bottom: number): string {
   const height = Math.round((width * BILLBOARD_H) / BILLBOARD_W)
-  // A zero-size anchor at the bottom right corner, with the sign hung up and to the left of it.
   const sign2 = sign.replace(
     `width="${BILLBOARD_W}" height="${BILLBOARD_H}"`,
-    `class="bb-sign" x="${-(width + right)}" y="${-(height + bottom)}" width="${width}" height="${height}"`,
+    `class="bb-sign" x="${FRAME_W - width - right}" y="${FRAME_H - height - bottom}" width="${width}" height="${height}"`,
   )
-  const pinned = `<svg x="100%" y="100%" width="1" height="1" overflow="visible">${sign2}</svg>`
+  const pinned = `<svg width="100%" height="100%" viewBox="0 0 ${FRAME_W} ${FRAME_H}" preserveAspectRatio="xMaxYMax meet">${sign2}</svg>`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">${scene}${pinned}</svg>`
 }

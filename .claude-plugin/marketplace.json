@@ -1,0 +1,5 @@
+{
+  "name": "pixel-pals",
+  "owner": { "name": "Du-Dutchi" },
+  "plugins": [{ "name": "pixel-pals", "source": "./", "description": "Pixel-art critters playing behind your Claude chat, under your local sky and weather." }]
+}

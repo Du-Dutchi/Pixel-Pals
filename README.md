@@ -1,0 +1,83 @@
+# Pixel Pals
+
+A cozy pixel-art platformer that lives behind your Claude conversation. Little clay-colored critters play catch, bump spark blocks, nap, dance, go fishing, bring coffee to a friend who's coding, ride seesaws and high-five. The sky follows **your** local time, weather and season.
+
+![Pixel Pals on a spring day](docs/day.png)
+
+| Rainy autumn | Clear summer night |
+| --- | --- |
+| ![Rain](docs/rain.png) | ![Night](docs/night.png) |
+
+## What it does
+
+- **Live sky.** The sun and moon move across the sky using your real sunrise and sunset times. Dawn is pink, the day is blue, sunset is golden and night is starry.
+- **Your weather.** The scene checks the current weather about every 25 minutes. You'll see clear skies, clouds, fog, drizzle, rain (critters bring umbrellas and splash in puddles), storms, snow and wind. On hot sunny days there's a beach scene.
+- **Seasons.** Blossoms and petals in spring, green trees and butterflies in summer, falling leaves in autumn, bare trees and beanies in winter. It knows which hemisphere you're in.
+- **Always a little different.** Every 10 minutes it rolls a new cast, new outfits and new scenery (rolling hills, peaks or mesas, with trees, rocks and flowers in new places).
+- **A warm theme.** The app's colors become cream and clay in light mode and plum in dark mode. The chat panels are lightly frosted so text stays readable.
+
+The scene shows in the **Claude desktop app and mobile apps**. Terminals don't draw backdrops.
+
+## Install
+
+At the prompt of a Claude Code terminal session:
+
+```
+/plugin install pixel-pals --marketplace Du-Dutchi/pixel-pals
+```
+
+Answer `y` to add the marketplace, then choose a scope (user scope loads it in every session).
+
+From a shell:
+
+```bash
+claude plugin install pixel-pals --marketplace Du-Dutchi/pixel-pals
+```
+
+In the desktop app, where `/plugin` isn't available: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `Du-Dutchi/pixel-pals`, then **Add plugin**.
+
+## Set your location
+
+Pixel Pals starts out in Sydney, Australia. Tell it where you are:
+
+```
+/pals-location London
+```
+
+This looks up the city and sets the time zone, the weather location and the hemisphere for seasons in one go. Try `City, Country` if the first match is wrong (for example `/pals-location Paris, Texas`). Your choice is remembered across sessions.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/pals-location` | Shows the place it follows and the local time there |
+| `/pals-location <city>` | Follows a new place |
+| `/pals-weather` | Shows the weather it's drawing (temperature, cloud, wind, sunrise and sunset) |
+| `/pals-weather <kind>` | Previews a weather: `clear`, `partly`, `cloudy`, `fog`, `drizzle`, `rain`, `storm` or `snow` |
+| `/pals-weather live` | Goes back to the real weather |
+| `/pals-shuffle` | Rolls a fresh cast and landscape right now |
+
+## Weather data and privacy
+
+Weather and place lookups come from [Open-Meteo](https://open-meteo.com/), which is free and needs no account or key. The mod sends only the coordinates of the place you chose (or the city name, when you run `/pals-location`). It sends nothing else about you or your conversations.
+
+If you use Claude Code in a cloud environment with limited network access, allow these two hosts in the environment's network settings:
+
+- `api.open-meteo.com`
+- `geocoding-api.open-meteo.com`
+
+Without them the scene still runs, following the clock with partly cloudy skies.
+
+## How it's built
+
+It's a Claude Code mod (a hooks module):
+
+- `hooks/register.tsx` sets the theme, registers the commands, fetches the weather and redraws the backdrop on a timer.
+- `hooks/scene.ts` generates the SVG scene from the hour, weather, season and a random seed. All the art is plain pixel paths with CSS animation, and no images.
+- `hooks/make-colors.js` builds the app color palette.
+
+The animations are slow and gentle and avoid flashing. If you've asked your system for reduced motion, the scene holds still.
+
+## License
+
+[MIT](LICENSE)

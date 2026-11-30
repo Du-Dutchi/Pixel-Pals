@@ -21,6 +21,7 @@ A cozy pixel-art platformer that lives behind your Claude conversation. Little c
   - **Winter:** pastel yellow hills capped with snow, snowflakes in the air, snowmen, snowball fights, sledding and ice skating.
 - **Festivals.** Critters dress up and celebrate from a week before to a week after each event: New Year's, Lunar New Year, Valentine's Day, Easter, Halloween, Thanksgiving and Christmas. When two events are close together, the first ends the day after its date and the next starts the day after that (Christmas runs to 26 December, then New Year's runs from 27 December to 8 January). Expect Santa hats and a twinkling tree, gift swaps, fireworks and confetti, lanterns and a dragon dance, hearts, egg hunts with bunny ears, pumpkins, ghosts, witches and bats, and a Thanksgiving feast.
 - **Always a little different.** Every 10 minutes it rolls a new cast, new outfits and new scenery: two or three ranges of rolling hills, peaks, mesas, dunes or cliffs, with trees, rocks and flowers in new places.
+- **Usage health bars.** Your Claude usage limits show as game-style health bars at the bottom right, beside the message box. The 5-hour limit uses red hearts and the weekly (all models) limit uses orange hearts, with the percent used beside each. Each heart is 10% of the limit left, so 10 hearts means nothing used yet. Any health left keeps at least one heart. They update live as you use Claude. They appear only on a Claude subscription, once Claude has reported your limits, which happens after your first message. In the mobile apps they sit just above the message box.
 - **A warm theme.** The app's colors become cream and clay in light mode and plum in dark mode. The chat panels are lightly frosted so text stays readable.
 
 The scene shows in the **Claude desktop app and mobile apps**. Terminals don't draw backdrops.
@@ -86,6 +87,7 @@ It's a Claude Code mod (a hooks module):
 - `hooks/festive.ts` works out the festival dates, including Easter and Lunar New Year, which move each year.
 - `hooks/scene.ts` generates the SVG scene from the hour, weather, season and a random seed. All the art is plain pixel paths with CSS animation, and no images.
 - `hooks/make-colors.js` builds the app color palette.
+- `tests/hud.test.tsx` checks the health bars on each surface (`claude plugin test .`).
 
 The animations are slow and gentle and avoid flashing. If you've asked your system for reduced motion, the scene holds still.
 

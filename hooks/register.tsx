@@ -182,6 +182,22 @@ function skyHour(hour: number, sunrise: number, sunset: number): number {
   return SS + ((hour - sunset) / (24 - sunset)) * (24 - SS)
 }
 
+// ---------- the health bars: usage limits as hearts
+
+type Limit = { kind: string; percentUsed: number; resetsAt?: string | undefined }
+
+const BARS = [
+  { kind: 'five_hour', label: '5h', color: '#e0533d' },
+  { kind: 'seven_day', label: 'Wk', color: '#f08a24' },
+] as const
+
+/** Hearts left: each is 10% of the limit still unused; any health at all keeps one heart. */
+function hearts(percentUsed: number): number {
+  return Math.max(0, Math.min(10, Math.ceil((100 - percentUsed) / 10)))
+}
+
+const pct = (n: number) => `${Math.round(n)}%`.padStart(4)
+
 const fmtHour = (h: number) => {
   const mins = Math.round(h * 60)
   return `${Math.floor(mins / 60) % 24}:${String(mins % 60).padStart(2, '0')}`
@@ -225,6 +241,14 @@ export const register: Register = on => {
       await refreshWeather($, t)
       await $.store.set('tick', Math.floor(t / REDRAW_MS))
     })
+
+    // the usage limits as they stand now; session.measure keeps them current
+    try {
+      const usage = await $.session.usage()
+      await $.store.set('limits', usage.rateLimits.map(r => ({ kind: r.kind, percentUsed: r.percentUsed, resetsAt: r.resetsAt })))
+    } catch {
+      // no reading yet
+    }
 
     const set = await $.theme.set(LOOK)
     if (!set.isDrawn) {
@@ -316,6 +340,71 @@ export const register: Register = on => {
   on('command.run', { command: 'pals-shuffle' }, async $ => {
     await $.store.set('shuffle', Math.floor(Math.random() * 1e9))
     return { text: 'Rolled a fresh cast of Pixel Pals.' }
+  })
+
+  on('session.measure', async ($, e, next) => {
+    if (e.changed.includes('rateLimits')) {
+      await $.store.set('limits', e.rateLimits.map(r => ({ kind: r.kind, percentUsed: r.percentUsed, resetsAt: r.resetsAt })))
+    }
+    return next(e)
+  })
+
+  // Desktop and terminal: the bars sit in the gutter at the right of the message box.
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    const limits = ((await $.store.get('limits')) as Limit[] | undefined) ?? []
+    const bars = BARS.flatMap(b => {
+      const l = limits.find(x => x.kind === b.kind)
+      return l ? [{ ...b, used: l.percentUsed }] : []
+    })
+    if (bars.length === 0 || e.props.maxColumns < 12) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    const wide = 22 // "5h ♥♥♥♥♥♥♥♥♥♥  28% used"
+    const showHearts = e.props.maxColumns >= wide
+    const row = (b: (typeof bars)[number]) => {
+      const full = hearts(b.used)
+      return (
+        <Text>
+          <Text dimColor>{b.label} </Text>
+          {showHearts && <Text color={b.color}>{'♥'.repeat(full)}</Text>}
+          {showHearts && <Text dimColor>{'♡'.repeat(10 - full)}</Text>}
+          <Text>{pct(b.used)}</Text>
+          <Text dimColor> used</Text>
+        </Text>
+      )
+    }
+    const sideBySide = e.props.maxColumns >= wide * bars.length + 3
+    return (
+      <Box flexDirection={sideBySide ? 'row' : 'column'} gap={sideBySide ? 3 : 0}>
+        {bars.map(row)}
+      </Box>
+    )
+  })
+
+  // Mobile has no gutter beside the message box, so the bars go in a row just above it.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.surface !== 'mobile') return next(e)
+    const limits = ((await $.store.get('limits')) as Limit[] | undefined) ?? []
+    const bars = BARS.flatMap(b => {
+      const l = limits.find(x => x.kind === b.kind)
+      return l ? [{ ...b, used: l.percentUsed }] : []
+    })
+    if (bars.length === 0) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="row" justifyContent="flex-end" gap={2}>
+        {bars.map(b => {
+          const full = hearts(b.used)
+          return (
+            <Text>
+              <Text dimColor>{b.label} </Text>
+              <Text color={b.color}>{'♥'.repeat(full)}</Text>
+              <Text dimColor>{'♡'.repeat(10 - full)}</Text>
+              <Text>{pct(b.used)}</Text>
+            </Text>
+          )
+        })}
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'Backdrop' }, async ($, e, next) => {

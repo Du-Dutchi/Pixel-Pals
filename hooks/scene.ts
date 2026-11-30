@@ -802,7 +802,8 @@ const FOLIAGE: Record<Season, string[]> = {
   spring: ['#f2a7c3', '#f7c6d6', '#7ab06a', '#e9a0bc'],
 }
 
-function tree(ctx: Ctx, x: number, y: number, dim: number): string {
+/** A tree whose trunk stands on the ground: `ground(x)` is the drawn (stepped) surface height at x. */
+function tree(ctx: Ctx, x: number, ground: (x: number) => number, dim: number): string {
   const pine = ctx.rng() < (ctx.season === 'autumn' ? 0.15 : 0.4)
   const leaf = mix(pine ? '#4f7f44' : pick(ctx.rng, FOLIAGE[ctx.season]), '#1a1630', dim)
   const trunk = mix('#6b4a3a', '#1a1630', dim)
@@ -813,6 +814,14 @@ function tree(ctx: Ctx, x: number, y: number, dim: number): string {
   const scale = range(ctx.rng, 1.6, 2.6)
   const px = Math.round(P * scale)
   const colors = { L: snowy ? '#eef2f6' : leaf, H: snowy ? '#ffffff' : hi, T: trunk }
+  // the trunk's columns, and the lowest ground under them, so no part of the trunk hangs in the air
+  const cols = grid.map(row => [...row].flatMap((c, i) => (c === 'T' ? [i] : [])))
+  const stem = cols[cols.length - 1] ?? [Math.floor((grid[0]?.length ?? 1) / 2)]
+  const left = x + Math.min(...stem) * px
+  const right = x + (Math.max(...stem) + 1) * px - 1
+  let y = 0
+  for (let tx = left; tx <= right; tx += 2) y = Math.max(y, ground(tx))
+  y = Math.max(y, ground(right)) + 4 // sink the base a little into the grass
   return paths(grid, colors, Math.round(x), Math.round(y - grid.length * px), px)
 }
 
@@ -950,7 +959,8 @@ export function buildScene({ hour, seed, weather, season, festival }: SceneArgs)
       const n = 2 + Math.floor(rng() * 5)
       for (let t = 0; t < n; t++) {
         const tx = Math.round(range(rng, 20, W - 80) / 5) * 5
-        parts.push(tree(ctx, tx, fn(tx) + 10, Math.min(0.9, night + 0.08 + depth * 0.1)))
+        const ground = (gx: number) => fn(Math.floor(gx / step) * step)
+        parts.push(tree(ctx, tx, ground, Math.min(0.9, night + 0.08 + depth * 0.1)))
         treeTops.push([tx + 20, fn(tx) - 50])
       }
     }

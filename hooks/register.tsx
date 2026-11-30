@@ -4,6 +4,7 @@ import { makeColors } from './make-colors.js'
 import { buildScene, seasonOf, timeOfDay, weatherKind } from './scene.js'
 import type { Season, Weather, WeatherKind } from './scene.js'
 import { FESTIVAL_NAMES, FESTIVALS, festivalNote, festivalOn } from './festive.js'
+import { BILLBOARD_H, BILLBOARD_W, buildBillboard } from './billboard.js'
 import type { Festival } from './festive.js'
 
 // Warm clay and cream by day, a plum night sky after dark.
@@ -187,9 +188,16 @@ function skyHour(hour: number, sunrise: number, sunset: number): number {
 type Limit = { kind: string; percentUsed: number; resetsAt?: string | undefined }
 
 const BARS = [
-  { kind: 'five_hour', label: '5h', color: '#e0533d' },
-  { kind: 'seven_day', label: 'Wk', color: '#f08a24' },
+  { kind: 'five_hour', label: '5h', color: '#e0533d', dark: '#c9a48f' },
+  { kind: 'seven_day', label: 'Wk', color: '#f08a24', dark: '#c9a48f' },
 ] as const
+
+function barsFrom(limits: Limit[]) {
+  return BARS.flatMap(b => {
+    const l = limits.find(x => x.kind === b.kind)
+    return l ? [{ ...b, used: l.percentUsed }] : []
+  })
+}
 
 /** Hearts left: each is 10% of the limit still unused; any health at all keeps one heart. */
 function hearts(percentUsed: number): number {
@@ -349,13 +357,10 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Desktop and terminal: the bars sit in the gutter at the right of the message box.
+  // The terminal draws no backdrop, so there the bars sit in the gutter at the right of the prompt.
   on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
-    const limits = ((await $.store.get('limits')) as Limit[] | undefined) ?? []
-    const bars = BARS.flatMap(b => {
-      const l = limits.find(x => x.kind === b.kind)
-      return l ? [{ ...b, used: l.percentUsed }] : []
-    })
+    if (e.surface !== 'terminal') return next(e)
+    const bars = barsFrom(((await $.store.get('limits')) as Limit[] | undefined) ?? [])
     if (bars.length === 0 || e.props.maxColumns < 12) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const wide = 22 // "5h ♥♥♥♥♥♥♥♥♥♥  28% used"
@@ -383,11 +388,7 @@ export const register: Register = on => {
   // Mobile has no gutter beside the message box, so the bars go in a row just above it.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.surface !== 'mobile') return next(e)
-    const limits = ((await $.store.get('limits')) as Limit[] | undefined) ?? []
-    const bars = BARS.flatMap(b => {
-      const l = limits.find(x => x.kind === b.kind)
-      return l ? [{ ...b, used: l.percentUsed }] : []
-    })
+    const bars = barsFrom(((await $.store.get('limits')) as Limit[] | undefined) ?? [])
     if (bars.length === 0) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     return (
@@ -411,7 +412,7 @@ export const register: Register = on => {
     if (e.surface !== 'desktop' && e.surface !== 'mobile') {
       return next(e)
     }
-    const { Svg } = $.ui.resolve(e)
+    const { Box, Svg } = $.ui.resolve(e)
     const place = await placeOf($)
     const w = await storedWeather($, place)
     const tick = Number((await $.store.get('tick')) ?? 0)
@@ -441,12 +442,35 @@ export const register: Register = on => {
     }
     const seed = (tick * 2654435761 + shuffle) >>> 0
 
-    return (
+    const scene = (
       <Svg
         source={buildScene({ hour, seed, weather, season, festival })}
         alt={`A pixel-art platformer on a ${kind} ${season} ${timeOfDay(hour)}${festival ? `, dressed up for ${FESTIVAL_NAMES[festival]},` : ''} where little clay-colored critters play, nap, dance and help each other`}
         isInteractive
       />
+    )
+
+    // On the desktop, the usage limits stand on a billboard at the bottom right, its own small
+    // drawing, so a new reading redraws the sign and leaves the scene running.
+    const bars = e.surface === 'desktop' ? barsFrom(((await $.store.get('limits')) as Limit[] | undefined) ?? []) : []
+    if (bars.length === 0) return scene
+    const width = 340
+    const height = Math.round((width * BILLBOARD_H) / BILLBOARD_W)
+    const used = bars.map(b => `${b.label === '5h' ? '5-hour' : 'weekly'} limit ${Math.round(b.used)}% used`).join(', ')
+    return (
+      <Box position="relative" width="100%" height="100%">
+        <Box position="absolute" top={0} left={0} right={0} bottom={0}>
+          {scene}
+        </Box>
+        <Box position="absolute" right={3} bottom={9}>
+          <Svg
+            source={buildBillboard(bars.map(b => ({ label: b.label, used: b.used, color: b.color, dark: b.dark })))}
+            alt={`A billboard of hearts: ${used}`}
+            width={width}
+            height={height}
+          />
+        </Box>
+      </Box>
     )
   })
 }

@@ -1,3 +1,5 @@
+import type { Festival } from './festive.js'
+
 // Builds the Pixel Pals backdrop: a pixel platformer whose sky follows the
 // local hour and whose cast is rolled fresh from a seed on every redraw.
 
@@ -235,6 +237,14 @@ const HATS: Record<string, string> = {
   nightcap: art(['.....PP', '...PPPX', '.PPPPP.', 'PPPPPPP', 'XXXXXXXX'], 2, -4),
   beanie: art(['..RRRRRRRR..', '.RRRRRRRRRR.', 'WWWWWWWWWWWW'], 0, -1),
   umbrella: art(['....BBBBBB....', '..BBBBBBBBBB..', '.BBBBBBBBBBBB.', 'BWBBWBBWBBWBBW', '......K.......', '......K.......', '......K.......', '......K.......', '......K.......'], -1, -9),
+  santa: art(['.......RRWW.', '.....RRRRWW.', '...RRRRRRR..', 'WWWWWWWWWWWW'], 0, -3),
+  bunny: art(['WW....WW', 'WC....CW', 'WC....CW', 'WC....CW', 'WW....WW'], 2, -5),
+  witch: art(['......KK......', '.....KKK......', '....KKKKK.....', '....PPPPP.....', 'KKKKKKKKKKKKKK'], -1, -4),
+  ghost: art(['....WWWW....', '..WWWWWWWW..', '.WWWWWWWWWW.', 'WWWWWWWWWWWW', 'WWWKWWWWKWWW', 'WWWKWWWWKWWW', 'WWWWWWWWWWWW', 'WWWWWKKWWWWW', 'WWWWWWWWWWWW', 'W.WW.WW.WW.W'], 0, 0),
+  lunar: art(['...RRRRRR...', '..RYRRRRYR..', 'RRRRRRRRRRRR'], 0, -2),
+  heartband: art(['R.R', 'RRR', '.R.'], 4.5, -3),
+  leafcrown: art(['F.Y.F.Y.F', 'FYFYFYFYF'], 1.5, -1),
+  dragon: art(['..RR........', '.RRRRYY.....', 'RRWKRRRRR...', 'RRRRRRRRRRR.', 'YRRRRRRRRRRR', '.Y.Y.RRRRRR.'], -2, -3),
   umbrellaR: art(['....RRRRRR....', '..RRRRRRRRRR..', '.RRRRRRRRRRRR.', 'RYRRYRRYRRYRRY', '......K.......', '......K.......', '......K.......', '......K.......', '......K.......'], -1, -9),
 }
 
@@ -248,12 +258,32 @@ const SEASON_HATS: Record<Season, string[]> = {
   spring: ['sprout', 'sprout', 'bow', 'party'],
 }
 
-type Ctx = { rng: Rng; tod: TimeOfDay; light: number; weather: Weather; season: Season; wet: boolean; hot: boolean }
+const FEST_HATS: Record<Festival, string[]> = {
+  christmas: ['santa'],
+  newyear: ['party', 'party', 'crown'],
+  lunar: ['lunar'],
+  valentine: ['heartband'],
+  easter: ['bunny'],
+  halloween: ['witch', 'ghost'],
+  thanksgiving: ['leafcrown'],
+}
+
+type Ctx = {
+  rng: Rng
+  tod: TimeOfDay
+  light: number
+  weather: Weather
+  season: Season
+  wet: boolean
+  hot: boolean
+  festival: Festival | undefined
+}
 
 function critter(ctx: Ctx, face: Face = 'plain', hat?: string): string {
   const skin = pick(ctx.rng, SKINS)
   let h = hat
   if (h === undefined && ctx.wet && face !== 'sleep' && ctx.rng() < 0.6) h = pick(ctx.rng, ['umbrella', 'umbrellaR'])
+  if (h === undefined && ctx.festival && face !== 'sleep' && ctx.rng() < 0.45) h = pick(ctx.rng, FEST_HATS[ctx.festival])
   h ??= pick(ctx.rng, [...(ctx.tod === 'night' ? NIGHT_HATS : DAY_HATS), ...SEASON_HATS[ctx.season]])
   return paths(body(face), { O: skin.o, D: skin.d, H: skin.h }) + (HATS[h] ?? '')
 }
@@ -289,21 +319,22 @@ function anim(dur: number, delay: number): string {
   return `animation-duration:${r1(dur)}s;animation-delay:${r1(delay)}s`
 }
 
-const GRASS: Record<Season, [string, string]> = {
-  summer: ['#9db86a', '#88a457'],
-  autumn: ['#a9a062', '#958b4f'],
-  winter: ['#8a9a7c', '#77876a'],
-  spring: ['#86b86e', '#70a25a'],
+// top of the ground, then the earth under it
+const GRASS: Record<Season, [string, string, string, string]> = {
+  spring: ['#74b85a', '#62a44b', '#b97c5a', '#9d6446'],
+  summer: ['#a6d97f', '#93c96b', '#c49067', '#ab7652'],
+  autumn: ['#c9a24f', '#b08a3e', '#b97c5a', '#9d6446'],
+  winter: ['#fbfcff', '#e4ebf4', '#efe0a6', '#e0cd8a'],
 }
 
 function groundColors(ctx: Ctx): Record<string, string> {
   const t = (1 - ctx.light) * 0.7
-  const [g1, g2] = ctx.weather.kind === 'snow' ? ['#eef2f6', '#d8dee8'] : GRASS[ctx.season]
+  const [g1, g2, d1, d2] = ctx.weather.kind === 'snow' ? GRASS.winter : GRASS[ctx.season]
   return {
     G: mix(g1, '#1a1630', t),
     g: mix(g2, '#1a1630', t),
-    T: mix('#b97c5a', '#1a1630', t),
-    t: mix('#9d6446', '#1a1630', t),
+    T: mix(d1, '#1a1630', t),
+    t: mix(d2, '#1a1630', t),
   }
 }
 
@@ -472,8 +503,183 @@ const snowman: Activity = (ctx, x, y) => {
   return s
 }
 
+// ---------- seasonal play
+
+const KITE = art(['...R...', '..RYR..', '.RYYYR.', 'RYYYYYR', '.RYYYR.', '..RYR..', '...R...', '...K...', '..K....', '...K...', '....K..'])
+const SNOWBALL = art(['.MM.', 'MMMM', 'MMMM', '.MM.'], 0, 0, { M: '#ffffff' })
+const SLED = art(['R...........', 'RRRRRRRRRRRR', '.K.......K..'])
+const PILE = ['....FYF....', '..FYFFYFF..', '.FFYFFFYFF.', 'FYFFYFFFYFF']
+
+/** Two critters tossing something back and forth. */
+function tossGame(ball: string, hats: [string?, string?] = []): Activity {
+  return (ctx, x, y) => {
+    const span = range(ctx.rng, 160, 240)
+    const d = range(ctx.rng, 1.6, 2.6)
+    let s = at(x + 10, y - 50, critter(ctx, 'happy', hats[0]) + emote(ctx, 20, -40), 'hop', anim(d * 2, 0))
+    s += at(x + 20 + span, y - 50, critter(ctx, 'wink', hats[1]), 'hop', anim(d * 2, d))
+    s += `<g transform="translate(${r1(x + 65)} ${y - 45})"><g class="ballx" style="--span:${r1(span - 50)}px;${anim(d, 0)}"><g class="bally" style="${anim(d, 0)}">${ball}</g></g></g>`
+    return s
+  }
+}
+
+const kite: Activity = (ctx, x, y) => {
+  const kx = x + 170
+  const ky = y - 230
+  let s = at(x + 30, y - 50, critter(ctx, 'happy') + emote(ctx, 20, -40), 'hop', anim(4, 0))
+  s += `<path d="M${x + 80} ${y - 25}Q${x + 150} ${y - 90} ${kx + 17} ${ky + 35}" stroke="var(--ink)" stroke-width="1.5" fill="none" opacity="0.6"/>`
+  s += at(kx, ky, KITE, 'kite', anim(range(ctx.rng, 3, 5), 0))
+  return s
+}
+
+const leafPile: Activity = (ctx, x, y) => {
+  const d = range(ctx.rng, 2.6, 3.6)
+  const leafColors = ['#e8892b', '#f6cd4c', '#d9732a', '#f0b429']
+  let s = at(x + 105, y - 50, critter(ctx, 'happy'), 'dive', anim(d, 0))
+  s += `<g transform="translate(${x + 85} ${y - 24})">${paths(PILE, { F: '#e8892b', Y: '#f6cd4c' }, 0, 0, 6)}</g>`
+  for (let i = 0; i < 4; i++) s += at(x + 98 + i * 18, y - 32, art(['XX', '.X'], 0, 0, { X: pick(ctx.rng, leafColors) }), 'splash', anim(d, 0))
+  s += at(x + 255, y - 50, critter(ctx, 'wow'), 'hop', anim(d * 2, d / 2))
+  return s
+}
+
+const sledding: Activity = (ctx, x, y) => {
+  const d = range(ctx.rng, 6, 9)
+  let s = `<g transform="translate(${x} ${y - 63})"><g class="sled" style="${anim(d, range(ctx.rng, -d, 0))}">${critter(ctx, 'happy', 'beanie')}${at(-2, 48, SLED)}</g></g>`
+  s += at(x + 320, y - 50, critter(ctx, 'wow', 'scarf') + emote(ctx, 20, -40), 'hop', anim(3, 0))
+  return s
+}
+
+const skating: Activity = (ctx, x, y) => {
+  let s = `<rect x="${x + 10}" y="${y - 8}" width="330" height="12" fill="#cfe8f5"/><rect x="${x + 50}" y="${y - 6}" width="70" height="4" fill="#ffffff" opacity="0.7"/>`
+  s += at(x + 30, y - 55, critter(ctx, 'happy', 'scarf'), 'skate', anim(range(ctx.rng, 3, 5), 0))
+  s += at(x + 260, y - 55, critter(ctx, 'wink', 'beanie'), 'skate2', anim(range(ctx.rng, 3, 5), -1))
+  return s
+}
+
+// ---------- festive play
+
+const XMAS_TREE = [
+  '.......Y......', '......YYY.....', '.......G......', '......GGG.....', '.....GGRGG....', '....GGGGGGG...',
+  '.....GGGGG....', '....GGBGGGGG..', '...GGGGGGGYGG.', '....GGGGGGG...', '...GGRGGGGGGG.', '..GGGGGGGGBGGG',
+  '.GGGGYGGGGGGGGG', '.......TT......', '.......TT......',
+]
+const GIFT = ['..X.X..', '...X...', 'BBBXBBB', 'BBBXBBB', 'XXXXXXX', 'BBBXBBB', 'BBBXBBB']
+const giftArt = (rng: Rng) => {
+  const [b, x] = pick(rng, [['#3f7d4a', '#e0533d'], ['#4a6fa5', '#f6c445'], ['#e0533d', '#fff7ec'], ['#b48ce0', '#f6c445']] as const)
+  return art(GIFT, 0, 0, { B: b, X: x })
+}
+const ENVELOPE = art(['RRRRRR', 'RYYYYR', 'RRYYRR', 'RRRRRR'])
+const EGG = ['.XX.', 'XXXX', 'XYXX', 'XXXX', '.XX.']
+const BASKET = art(['T....T', '.T..T.', 'TTTTTT', 'TYTFTT', '.TTTT.'])
+const PUMPKIN = ['....G....', '..FFGFF..', '.FFFFFFF.', 'FFEFFFEFF', 'FFFFFFFFF', 'FFEEEEEFF', '.FFFFFFF.', '..FFFFF..']
+const BAT = art(['K.......K', 'KK.KKK.KK', '.KKKKKKK.', '...K.K...'])
+const PIE = art(['..YYYY..', '.YFFFFY.', 'YYYYYYYY'])
+const TURKEY = art(['..TTTT...', '.TFFFFT..', 'TFFFFFFT.', '.TTTTTT..', '..W..W...'])
+const TABLE = ['TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', '.T............................T.', '.T............................T.', '.T............................T.']
+const CANDY = art(['.FFFF.', 'FKFFKF', 'FFFFFF', '.FFFF.'])
+const LANTERN = art(['..K..', '.RRR.', 'RRYRR', 'RRYRR', 'RRYRR', '.RRR.', '..Y..', '..Y..'])
+
+/** A critter walks over, hands something over, and walks back; the friend is delighted. */
+function handOver(item: (rng: Rng) => string, giverHat: string, takerHat: string, reaction = HEART): Activity {
+  return (ctx, x, y) => {
+    const d = range(ctx.rng, 10, 14)
+    const thing = item(ctx.rng)
+    let s = at(x + 20, y - 50, critter(ctx, 'happy', takerHat), 'hop', anim(4, 0))
+    s += at(x + 80, y - 40, thing, 'mugdone', anim(d, 0))
+    s += at(x + 32, y - 90, reaction, 'heart', anim(d, 0))
+    s += `<g transform="translate(${x + 270} ${y - 50})"><g class="courier" style="${anim(d, 0)}"><g class="flipC" style="${anim(d, 0)}"><g class="walkbob">${critter(ctx, 'plain', giverHat)}<g class="mugcarry" style="${anim(d, 0)}" transform="translate(-22 18)">${thing}</g></g></g></g></g>`
+    return s
+  }
+}
+
+/** A dance party in costume. */
+function danceWith(hat: string, extra: (ctx: Ctx, x: number, y: number) => string = () => ''): Activity {
+  return (ctx, x, y) => {
+    let s = ''
+    const beat = range(ctx.rng, 0.45, 0.7)
+    for (let i = 0; i < 3; i++) {
+      s += at(x + 20 + i * 95, y - 50, critter(ctx, i % 2 ? 'happy' : 'wink', hat), i % 2 ? 'dance' : 'dance2', anim(beat * 2, -i * beat * 0.5))
+    }
+    return s + extra(ctx, x, y)
+  }
+}
+
+const confettiAround = (ctx: Ctx, x: number, y: number) => {
+  let s = ''
+  for (let i = 0; i < 12; i++) {
+    const c = pick(ctx.rng, ['#e0533d', '#f6c445', '#7fd0ff', '#b48ce0', '#7ac27a', '#f2a7c3'])
+    s += at(x + range(ctx.rng, 0, 320), y - range(ctx.rng, 140, 220), `<rect width="5" height="5" fill="${c}"/>`, 'confetti', anim(range(ctx.rng, 3, 5), range(ctx.rng, -5, 0)))
+  }
+  return s
+}
+
+const heartsAround = (ctx: Ctx, x: number, y: number) => {
+  let s = ''
+  for (let i = 0; i < 5; i++) s += at(x + 40 + i * 60, y - 80, HEART, 'note', anim(range(ctx.rng, 3, 5), range(ctx.rng, -5, 0)))
+  return s
+}
+
+const christmasTree: Activity = (ctx, x, y) => {
+  const tx = x + 120
+  const ty = y - 90
+  let s = `<g transform="translate(${tx} ${ty})">${paths(XMAS_TREE, { G: mix('#3f7d4a', '#1a1630', (1 - ctx.light) * 0.4) }, 0, 0, 6)}</g>`
+  for (let i = 0; i < 9; i++) {
+    const r = 4 + Math.floor(ctx.rng() * 8)
+    const off = range(ctx.rng, -r * 0.45, r * 0.45)
+    const c = pick(ctx.rng, ['#e0533d', '#f6c445', '#7fd0ff', '#f2a7c3'])
+    s += `<rect class="twinkle" style="${anim(range(ctx.rng, 2.5, 4.5), range(ctx.rng, -4, 0))}" x="${Math.round(tx + (7 + off) * 6)}" y="${ty + r * 6}" width="6" height="6" fill="${c}"/>`
+  }
+  s += at(tx - 10, y - 35, giftArt(ctx.rng)) + at(tx + 60, y - 35, giftArt(ctx.rng))
+  s += at(x + 15, y - 50, critter(ctx, 'happy', 'santa') + emote(ctx, 20, -40), 'hop', anim(3.5, 0))
+  s += at(x + 250, y - 50, critter(ctx, 'wow', 'santa'), 'hop', anim(3.5, 1.7))
+  return s
+}
+
+const dragonDance: Activity = (ctx, x, y) => {
+  const d = range(ctx.rng, 8, 12)
+  const delay = range(ctx.rng, -d, 0)
+  const runner = (dx: number, lag: number, hat: string) =>
+    `<g transform="translate(${x + dx} ${y - 50})"><g class="chase" style="${anim(d, delay - lag)}"><g class="flipX" style="${anim(d, delay - lag)}"><g class="walkbob">${critter(ctx, 'happy', hat)}</g></g></g></g>`
+  return runner(120, 0, 'dragon') + runner(60, 0.35, 'lunar') + runner(0, 0.7, 'lunar')
+}
+
+const eggHunt: Activity = (ctx, x, y) => {
+  let s = ''
+  for (let i = 0; i < 5; i++) {
+    const c = pick(ctx.rng, ['#f2a7c3', '#7fd0ff', '#f6c445', '#b48ce0', '#7ac27a'])
+    s += at(x + 60 + i * 55, y - 25, art(EGG, 0, 0, { X: c, Y: '#fff7ec' }), 'eggfound', anim(9, -i * 1.8))
+  }
+  s += at(x + 20, y - 50, critter(ctx, 'happy', 'bunny') + at(42, 28, BASKET), 'skate', anim(range(ctx.rng, 4, 6), 0))
+  s += at(x + 290, y - 50, critter(ctx, 'wow', 'bunny'), 'hop', anim(3, 0))
+  return s
+}
+
+const pumpkinPatch: Activity = (ctx, x, y) => {
+  const eyes = ctx.light < 0.7 ? '#f6c445' : '#6b3a1a'
+  let s = ''
+  for (const px of [90, 170, 260]) s += at(x + px, y - 40, art(PUMPKIN, 0, 0, { E: eyes }))
+  s += at(x + 20, y - 50, critter(ctx, 'plain', 'ghost'), 'sway', anim(3, 0))
+  s += at(x + 200, y - 50, critter(ctx, 'wow', 'witch') + at(15, -40, BANG, 'bangpop', anim(6, 0)), 'hop', anim(6, 0))
+  return s
+}
+
+const feast: Activity = (ctx, x, y) => {
+  let s = ''
+  for (let i = 0; i < 3; i++) s += at(x + 50 + i * 85, y - 62, critter(ctx, i === 1 ? 'happy' : 'wink', 'leafcrown'), 'sway', anim(range(ctx.rng, 3, 4), -i))
+  s += `<g transform="translate(${x + 30} ${y - 22})">${paths(TABLE, { T: '#8a5a3c' })}</g>`
+  s += at(x + 60, y - 45, PIE) + at(x + 130, y - 47, TURKEY) + at(x + 220, y - 45, PIE)
+  s += at(x + 150, y - 110, HEART, 'note', anim(4, 0))
+  return s
+}
+
 type Kind = 'platform' | 'ground'
-type Entry = { fn: Activity; where: Kind[]; when: TimeOfDay[]; ok?: (ctx: Ctx) => boolean }
+type Entry = {
+  fn: Activity
+  where: Kind[]
+  when: TimeOfDay[]
+  ok?: (ctx: Ctx) => boolean
+  season?: Season[]
+  festival?: Festival
+}
 const dry = (ctx: Ctx) => !ctx.wet && ctx.weather.kind !== 'snow'
 
 const ALL: TimeOfDay[] = ['night', 'dawn', 'day', 'dusk']
@@ -482,6 +688,34 @@ const ACTIVITIES: Entry[] = [
   { fn: puddles, where: ['platform', 'ground'], when: ['dawn', 'day', 'dusk'], ok: ctx => ctx.wet },
   { fn: beach, where: ['ground', 'platform'], when: ['day'], ok: ctx => ctx.hot && !ctx.wet },
   { fn: snowman, where: ['ground', 'platform'], when: ALL, ok: ctx => ctx.weather.kind === 'snow' },
+
+  // the seasons
+  { fn: kite, where: ['ground', 'platform'], when: ['dawn', 'day', 'dusk'], ok: dry, season: ['spring', 'autumn'] },
+  { fn: garden, where: ['platform', 'ground'], when: ['dawn', 'day'], season: ['spring'] },
+  { fn: beach, where: ['ground', 'platform'], when: ['day', 'dusk'], ok: dry, season: ['summer'] },
+  { fn: tossGame(DROP, ['shades', 'shades']), where: ['ground', 'platform'], when: ['day', 'dusk'], ok: dry, season: ['summer'] },
+  { fn: leafPile, where: ['ground', 'platform'], when: ['dawn', 'day', 'dusk'], ok: dry, season: ['autumn'] },
+  { fn: snowman, where: ['ground', 'platform'], when: ALL, season: ['winter'] },
+  { fn: tossGame(SNOWBALL, ['beanie', 'scarf']), where: ['ground', 'platform'], when: ['dawn', 'day', 'dusk'], season: ['winter'] },
+  { fn: sledding, where: ['ground'], when: ['dawn', 'day', 'dusk'], season: ['winter'] },
+  { fn: skating, where: ['ground', 'platform'], when: ALL, season: ['winter'] },
+
+  // the festivals
+  { fn: christmasTree, where: ['ground', 'platform'], when: ALL, festival: 'christmas' },
+  { fn: handOver(giftArt, 'santa', 'santa'), where: ['ground', 'platform'], when: ALL, festival: 'christmas' },
+  { fn: danceWith('party', confettiAround), where: ['ground', 'platform'], when: ALL, festival: 'newyear' },
+  { fn: handOver(() => SPARK, 'party', 'crown', NOTE), where: ['ground', 'platform'], when: ALL, festival: 'newyear' },
+  { fn: dragonDance, where: ['ground'], when: ALL, festival: 'lunar' },
+  { fn: handOver(() => ENVELOPE, 'lunar', 'lunar'), where: ['ground', 'platform'], when: ALL, festival: 'lunar' },
+  { fn: danceWith('lunar'), where: ['platform'], when: ALL, festival: 'lunar' },
+  { fn: danceWith('heartband', heartsAround), where: ['ground', 'platform'], when: ALL, festival: 'valentine' },
+  { fn: handOver(() => FLOWER, 'heartband', 'bow'), where: ['ground', 'platform'], when: ALL, festival: 'valentine' },
+  { fn: eggHunt, where: ['ground', 'platform'], when: ALL, festival: 'easter' },
+  { fn: danceWith('bunny'), where: ['ground', 'platform'], when: ALL, festival: 'easter' },
+  { fn: pumpkinPatch, where: ['ground', 'platform'], when: ALL, festival: 'halloween' },
+  { fn: handOver(() => CANDY, 'witch', 'ghost', SPARK), where: ['ground', 'platform'], when: ALL, festival: 'halloween' },
+  { fn: feast, where: ['ground', 'platform'], when: ALL, festival: 'thanksgiving' },
+  { fn: handOver(() => PIE, 'leafcrown', 'leafcrown'), where: ['ground', 'platform'], when: ALL, festival: 'thanksgiving' },
   { fn: sparkBlock, where: ['platform', 'ground'], when: ALL },
   { fn: nap, where: ['platform', 'ground'], when: ALL },
   { fn: coffeeRun, where: ['platform'], when: ALL },
@@ -513,19 +747,30 @@ function slots(rng: Rng): Slot[] {
 
 // ---------- the whole scene
 
-type Terrain = 'rolling' | 'peaks' | 'mesas'
+type Terrain = 'rolling' | 'peaks' | 'mesas' | 'dunes' | 'cliffs'
+const TERRAINS: Terrain[] = ['rolling', 'rolling', 'peaks', 'mesas', 'dunes', 'cliffs']
 
-function heightFn(rng: Rng, base: number, style: Terrain): (x: number) => number {
+// far, middle and near hills for each season
+const HILLS: Record<Season, [string, string, string]> = {
+  spring: ['#9fd08a', '#82c06a', '#6aad55'],
+  summer: ['#d4eeb4', '#c0e49c', '#aad886'],
+  autumn: ['#e3c07a', '#d4a85c', '#c49046'],
+  winter: ['#f8efc6', '#f3e5ae', '#ecd995'],
+}
+
+function heightFn(rng: Rng, base: number, style: Terrain, amp: number): (x: number) => number {
   const a = range(rng, 0, 6)
   const b = range(rng, 0, 6)
-  const f1 = range(rng, 160, 260)
-  const f2 = range(rng, 60, 100)
+  const f1 = range(rng, 150, 280)
+  const f2 = range(rng, 55, 110)
   return x => {
     let h: number
     if (style === 'peaks') h = 110 * Math.abs(Math.sin(x / (f1 * 0.8) + a)) + 25 * Math.sin(x / f2 + b)
     else if (style === 'mesas') h = Math.round((60 * Math.sin(x / f1 + a) + 30 * Math.sin(x / f2 + b)) / 45) * 45 + 40
+    else if (style === 'cliffs') h = Math.round((80 * Math.sin(x / f1 + a) + 40 * Math.sin(x / f2 + b)) / 70) * 70 + 30
+    else if (style === 'dunes') h = 70 * Math.sin(x / (f1 * 1.8) + a) + 15 * Math.sin(x / f2 + b)
     else h = 50 * Math.sin(x / f1 + a) + 30 * Math.sin(x / f2 + b)
-    const y = base - Math.round(h)
+    const y = base - Math.round(h * amp)
     return y - (y % 10)
   }
 }
@@ -541,18 +786,18 @@ const TREE_PINE = ['...L...', '..LLL..', '..LLL..', '.LLLLL.', '.LLHLL.', 'LLLLL
 const TREE_BARE = ['T..T..T', '.T.T.T.', '..TTT..', '...T...', '...T...', '...T...', '...T...']
 
 const FOLIAGE: Record<Season, string[]> = {
-  summer: ['#5f8f4e', '#6f9b5a', '#4f7f44'],
-  autumn: ['#d9822b', '#c0532d', '#e0b040', '#b86a30'],
+  summer: ['#7fbf5e', '#8cc96a', '#6aa851'],
+  autumn: ['#f0b429', '#e8892b', '#f6cd4c', '#d9732a'],
   winter: ['#55705a', '#4c6652'],
   spring: ['#f2a7c3', '#f7c6d6', '#7ab06a', '#e9a0bc'],
 }
 
 function tree(ctx: Ctx, x: number, y: number, dim: number): string {
-  const pine = ctx.rng() < 0.4
+  const pine = ctx.rng() < (ctx.season === 'autumn' ? 0.15 : 0.4)
   const leaf = mix(pine ? '#4f7f44' : pick(ctx.rng, FOLIAGE[ctx.season]), '#1a1630', dim)
   const trunk = mix('#6b4a3a', '#1a1630', dim)
   const hi = mix(leaf, '#ffffff', 0.18)
-  const snowy = ctx.weather.kind === 'snow'
+  const snowy = ctx.weather.kind === 'snow' || ctx.season === 'winter'
   let grid = pine ? TREE_PINE : TREE_ROUND
   if (ctx.season === 'winter' && grid === TREE_ROUND && ctx.rng() < 0.6) grid = TREE_BARE
   const scale = range(ctx.rng, 1.6, 2.6)
@@ -561,9 +806,65 @@ function tree(ctx: Ctx, x: number, y: number, dim: number): string {
   return paths(grid, colors, Math.round(x), Math.round(y - grid.length * px), px)
 }
 
-export type SceneArgs = { hour: number; seed: number; weather: Weather; season: Season }
+/** Lanterns, bats, fireworks, confetti and hearts: the festival's touches in the sky. */
+function festiveSky(ctx: Ctx, festival: Festival): string {
+  const { rng, tod } = ctx
+  const dark = tod === 'night' || tod === 'dusk'
+  const side = () => (rng() < 0.5 ? range(rng, 60, 720) : range(rng, 1680, 2340))
+  let s = ''
+  if ((festival === 'newyear' || festival === 'lunar') && dark) {
+    for (let i = 0; i < 5; i++) {
+      const c = pick(rng, ['#f6c445', '#e0533d', '#7fd0ff', '#f2a7c3', '#7ac27a'])
+      let ring = ''
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2
+        ring += `<rect x="${Math.round(Math.cos(a) * 60)}" y="${Math.round(Math.sin(a) * 60)}" width="6" height="6" fill="${c}"/>`
+      }
+      s += at(side(), range(rng, 120, 520), ring, 'burst', anim(range(rng, 4.5, 7), range(rng, -7, 0)))
+    }
+  }
+  if (festival === 'newyear' && !dark) {
+    for (let i = 0; i < 30; i++) {
+      const c = pick(rng, ['#e0533d', '#f6c445', '#7fd0ff', '#b48ce0', '#7ac27a'])
+      const d = range(rng, 10, 18)
+      s += `<g transform="translate(${Math.round(range(rng, 0, W + 200))} 0)"><g class="leaf" style="--dx:-200px;${anim(d, -range(rng, 0, d))}"><g class="flutter" style="${anim(range(rng, 1.5, 3), 0)}"><rect width="5" height="8" fill="${c}"/></g></g></g>`
+    }
+  }
+  if (festival === 'lunar') {
+    for (let i = 0; i < 8; i++) {
+      const lx = side()
+      const len = Math.round(range(rng, 60, 260))
+      s += `<path d="M${Math.round(lx + 12)} 0V${len}" stroke="var(--ink)" stroke-width="2" opacity="0.6"/>`
+      s += at(lx, len, LANTERN, 'sway', anim(range(rng, 3, 5), range(rng, -4, 0)))
+    }
+  }
+  if (festival === 'halloween') {
+    for (let i = 0; i < (dark ? 6 : 3); i++) {
+      const d = range(rng, 30, 55)
+      s += at(0, range(rng, 80, 520), `<g class="flap">${BAT}</g>`, 'float', anim(d, -range(rng, 0, d)))
+    }
+  }
+  if (festival === 'valentine') {
+    for (let i = 0; i < 10; i++) s += at(side(), range(rng, 600, 1250), HEART, 'rise', anim(range(rng, 8, 14), range(rng, -14, 0)))
+  }
+  if (festival === 'christmas' && dark) {
+    for (let i = 0; i < 12; i++) {
+      const c = pick(rng, ['#e0533d', '#f6c445', '#7fd0ff', '#7ac27a'])
+      s += `<rect class="twinkle" style="${anim(range(rng, 2.5, 4.5), range(rng, -4, 0))}" x="${Math.round(side())}" y="${Math.round(range(rng, 40, 300))}" width="6" height="6" fill="${c}"/>`
+    }
+  }
+  if (festival === 'thanksgiving' && !ctx.wet) {
+    for (let i = 0; i < 8; i++) {
+      const d = range(rng, 14, 22)
+      s += `<g transform="translate(${Math.round(range(rng, 0, W + 300))} 0)"><g class="leaf" style="--dx:-300px;${anim(d, -range(rng, 0, d))}"><g class="flutter" style="${anim(range(rng, 1.5, 3), 0)}">${art(['XX', '.X'], 0, 0, { X: pick(rng, FOLIAGE.autumn) })}</g></g></g>`
+    }
+  }
+  return s
+}
 
-export function buildScene({ hour, seed, weather, season }: SceneArgs): string {
+export type SceneArgs = { hour: number; seed: number; weather: Weather; season: Season; festival?: Festival | undefined }
+
+export function buildScene({ hour, seed, weather, season, festival }: SceneArgs): string {
   const rng = makeRng(seed)
   const base = skyAt(hour)
   const tod = timeOfDay(hour)
@@ -581,7 +882,7 @@ export function buildScene({ hour, seed, weather, season }: SceneArgs): string {
   }
   const wet = weather.kind === 'drizzle' || weather.kind === 'rain' || weather.kind === 'storm'
   const hot = weather.temp >= 27 && (weather.kind === 'clear' || weather.kind === 'partly')
-  const ctx: Ctx = { rng, tod, light: sky.light, weather, season, wet, hot }
+  const ctx: Ctx = { rng, tod, light: sky.light, weather, season, wet, hot, festival }
   const windy = weather.wind >= 25
   const windPace = 1 + weather.wind / 20
   const ink = sky.light > 0.7 ? '#7a5442' : '#e8dccb'
@@ -611,25 +912,48 @@ export function buildScene({ hour, seed, weather, season }: SceneArgs): string {
     const orbGrid = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'XXXXXXXX', 'XXXXXXXX', 'XXXXXXXX', '.XXXXXX.', '..XXXX..']
     const orbColor = isSun ? mix('#ffb36b', '#fff1b8', Math.sin(t * Math.PI)) : '#f3e6c4'
     parts.push(`<g opacity="${r1(1 - gloom)}">${paths(orbGrid, { X: orbColor }, ox - 40, oy - 40, 10)}</g>`)
-    if (!isSun) parts.push(paths(['..XX', '.XXX', 'XXXX', 'XXX.'], { X: sky.top }, ox - 5, oy - 35, 10))
+    if (!isSun) parts.push(paths(['..XX', '.XXX', 'XXXX', 'XXX.'], { X: mix(sky.top, sky.bottom, Math.max(0, (oy - 20) / H)) }, ox - 5, oy - 35, 10))
   }
 
-  // terrain, rerolled each time: rolling hills, peaks or mesas, with trees
-  const terrain = pick(rng, ['rolling', 'rolling', 'peaks', 'mesas'] as const)
-  const far = heightFn(rng, 1000, terrain)
-  const near = heightFn(rng, 1120, terrain === 'peaks' ? 'rolling' : terrain)
-  parts.push(hills(far, sky.hill1, 40))
-  const capped = terrain === 'peaks' && (season === 'winter' || weather.kind === 'snow')
-  if (capped) {
-    for (let x = 0; x < W; x += 40) if (far(x) < 900) parts.push(`<rect x="${x}" y="${far(x)}" width="40" height="15" fill="${mix('#f4f6fa', grey, gloom * 0.5)}"/>`)
-  }
-  const dim = (1 - sky.light) * 0.75
-  const treeCount = 4 + Math.floor(rng() * 7)
-  for (let i = 0; i < treeCount; i++) {
-    const tx = Math.round(range(rng, 20, W - 80) / 5) * 5
-    parts.push(tree(ctx, tx, near(tx) + 10, Math.min(0.9, dim + 0.12)))
-  }
-  parts.push(hills(near, sky.hill2, 30))
+  // terrain, rerolled each time: two or three ranges of hills in the season's colors
+  const layers = rng() < 0.45 ? 2 : 3
+  const bases = layers === 2 ? [1000, 1130] : [950, 1055, 1160]
+  const shades = HILLS[weather.kind === 'snow' ? 'winter' : season]
+  const snowy = season === 'winter' || weather.kind === 'snow'
+  const night = (1 - sky.light) * 0.8
+  const treeTops: [number, number][] = []
+  bases.forEach((b, i) => {
+    const fn = heightFn(rng, b + Math.round(range(rng, -50, 40) / 10) * 10, pick(rng, TERRAINS), range(rng, 0.6, 1.5))
+    const depth = 1 - i / (layers - 1) // 1 for the farthest
+    const shade = shades[layers === 2 && i === 1 ? 2 : i] as string
+    const tint = (c: string) => mix(mix(mix(c, sky.bottom, 0.1 + depth * 0.25), grey, gloom * 0.4), '#1a1630', night)
+    const step = pick(rng, [30, 40, 50])
+    if (snowy) {
+      const cap = Math.round(range(rng, 12, 22))
+      parts.push(hills(fn, mix(mix('#fbfcff', grey, gloom * 0.2), '#1a1630', night), step))
+      parts.push(hills(x => fn(x) + cap, tint(shade), step))
+    } else {
+      parts.push(hills(fn, tint(shade), step))
+    }
+    // trees grow on the nearer ranges
+    if (i >= layers - 2) {
+      const n = 2 + Math.floor(rng() * 5)
+      for (let t = 0; t < n; t++) {
+        const tx = Math.round(range(rng, 20, W - 80) / 5) * 5
+        parts.push(tree(ctx, tx, fn(tx) + 10, Math.min(0.9, night + 0.08 + depth * 0.1)))
+        treeTops.push([tx + 20, fn(tx) - 50])
+      }
+    }
+    // spring and summer hills are dotted with flowers
+    if (i === layers - 1 && (season === 'spring' || season === 'summer') && !snowy) {
+      const n = season === 'spring' ? 22 : 10
+      for (let f = 0; f < n; f++) {
+        const fx = Math.round(range(rng, 0, W) / 4) * 4
+        const c = pick(rng, ['#f2a7c3', '#f6c445', '#b48ce0', '#fff7ec', '#e0533d'])
+        parts.push(paths(['.X.', 'XYX', '.X.'], { X: mix(c, '#1a1630', night), Y: '#f6c445' }, fx, fn(fx) + 8, 4))
+      }
+    }
+  })
 
   // clouds: more and greyer with cover, faster with wind
   const cloudGrids = [
@@ -688,15 +1012,54 @@ export function buildScene({ hour, seed, weather, season }: SceneArgs): string {
     }
   }
 
-  // the cast: each slot gets an activity that suits its floor, the hour and the weather
-  const pool = ACTIVITIES.filter(a => a.when.includes(tod) && (a.ok?.(ctx) ?? true))
+  // leaves letting go of the autumn trees
+  if (season === 'autumn' && !wet && weather.kind !== 'snow') {
+    for (const [tx, ty] of treeTops) {
+      for (let k = 0; k < 2; k++) {
+        const c = pick(rng, FOLIAGE.autumn)
+        parts.push(at(tx + range(rng, -20, 20), ty + range(rng, -10, 30), art(['XX', '.X'], 0, 0, { X: c }), 'treeleaf', anim(range(rng, 5, 9), range(rng, -9, 0))))
+      }
+    }
+  }
+
+  // festive touches in the sky
+  if (festival) parts.push(festiveSky(ctx, festival))
+
+  // the cast: festive activities first, then the season's, then anything that suits the hour and weather
+  const fits = (a: Entry, kind: Kind) =>
+    a.where.includes(kind) &&
+    a.when.includes(tod) &&
+    (a.ok?.(ctx) ?? true) &&
+    (!a.season || a.season.includes(season)) &&
+    (!a.festival || a.festival === festival)
   const used = new Set<Activity>()
-  for (const slot of slots(rng)) {
-    const fits = shuffle(rng, pool.filter(a => a.where.includes(slot.kind) && !used.has(a.fn)))
-    const chosen = fits[0] ?? pick(rng, pool)
+  const fresh = (list: Entry[]) => shuffle(rng, list.filter(a => !used.has(a.fn)))[0]
+  let festive = 0
+  let seasonal = 0
+  for (const slot of shuffle(rng, slots(rng))) {
+    const all = ACTIVITIES.filter(a => fits(a, slot.kind))
+    const fest = all.filter(a => a.festival)
+    const seas = all.filter(a => a.season && !a.festival)
+    let chosen: Entry | undefined
+    if (festival && festive < 3 && fest.length) {
+      chosen = fresh(fest) ?? pick(rng, fest)
+      festive++
+    } else if (seasonal < 2 && seas.length && rng() < 0.85) {
+      chosen = fresh(seas)
+      if (chosen) seasonal++
+    }
+    chosen ??= fresh(all.filter(a => !a.festival)) ?? pick(rng, all)
     used.add(chosen.fn)
     let g = ''
-    if (slot.kind === 'platform') g += platform(slot.x, slot.y, 9, ctx)
+    if (slot.kind === 'platform') {
+      g += platform(slot.x, slot.y, 9, ctx)
+      if (festival === 'christmas') {
+        for (let lx = 10; lx < 360; lx += 30) {
+          const c = pick(rng, ['#e0533d', '#f6c445', '#7fd0ff', '#7ac27a'])
+          g += `<rect class="twinkle" style="${anim(range(rng, 2.5, 4.5), range(rng, -4, 0))}" x="${slot.x + lx}" y="${slot.y - 4}" width="6" height="6" fill="${c}"/>`
+        }
+      }
+    }
     g += chosen.fn(ctx, slot.x + 10, slot.y)
     parts.push(`<g id="${slot.id}">${g}</g>`)
   }
@@ -725,6 +1088,12 @@ export function buildScene({ hour, seed, weather, season }: SceneArgs): string {
     for (let i = 0; i < 70; i++) {
       const d = range(rng, 9, 15)
       parts.push(`<g transform="translate(${Math.round(range(rng, 0, W + 200))} 0)"><rect class="snow" style="--dx:-${Math.round(slant / 2) + 40}px;${anim(d, -range(rng, 0, d))}" width="5" height="5" fill="#ffffff" opacity="0.85"/></g>`)
+    }
+  }
+  if (season === 'winter' && !wet && weather.kind !== 'snow') {
+    for (let i = 0; i < 40; i++) {
+      const d = range(rng, 10, 16)
+      parts.push(`<g transform="translate(${Math.round(range(rng, 0, W + 200))} 0)"><rect class="snow" style="--dx:-${Math.round(slant / 2) + 40}px;${anim(d, -range(rng, 0, d))}" width="4" height="4" fill="#ffffff" opacity="0.8"/></g>`)
     }
   }
   if (weather.kind === 'fog') {
@@ -861,6 +1230,28 @@ g, rect, ellipse { transform-box: fill-box; }
 @keyframes fogband { from { transform: translateX(-600px); } to { transform: translateX(2800px); } }
 .splash { opacity: 0; animation: splash 2.5s ease-out infinite; }
 @keyframes splash { 0%,38% { opacity: 0; transform: translate(0,0); } 42% { opacity: 1; } 60% { opacity: 0; transform: translate(0,-30px); } 100% { opacity: 0; } }
+
+.kite { transform-origin: 50% 100%; animation: kite 4s ease-in-out infinite; }
+@keyframes kite { 0%,100% { transform: translate(0,0) rotate(-8deg); } 50% { transform: translate(14px,-12px) rotate(8deg); } }
+.dive { animation: dive 3s infinite; }
+@keyframes dive { 0%,10% { transform: translateY(0); } 28% { transform: translateY(-70px); animation-timing-function: ease-in; } 40%,75% { transform: translateY(30px); } 100% { transform: translateY(0); } }
+.sled { opacity: 0; animation: sled 8s ease-in infinite; }
+@keyframes sled { 0% { opacity: 0; transform: translateX(0); } 6% { opacity: 1; } 75% { opacity: 1; transform: translateX(270px); } 85%,100% { opacity: 0; transform: translateX(290px); } }
+.skate { animation: skate 4s ease-in-out infinite alternate; }
+@keyframes skate { from { transform: translateX(0) rotate(-4deg); } to { transform: translateX(200px) rotate(4deg); } }
+.skate2 { animation: skate2 4s ease-in-out infinite alternate; }
+@keyframes skate2 { from { transform: translateX(0) rotate(4deg); } to { transform: translateX(-200px) rotate(-4deg); } }
+.twinkle { animation: twinkle 3.5s ease-in-out infinite; }
+.confetti { opacity: 0; animation: confetti 4s linear infinite; }
+@keyframes confetti { 0% { opacity: 0; transform: translate(0,0) rotate(0); } 10% { opacity: 1; } 100% { opacity: 0; transform: translate(20px,170px) rotate(300deg); } }
+.burst { opacity: 0; transform-origin: 50% 50%; animation: burst 6s ease-out infinite; }
+@keyframes burst { 0%,8% { opacity: 0; transform: scale(0.1); } 12% { opacity: 1; } 35% { opacity: 0.9; transform: scale(1); } 50%,100% { opacity: 0; transform: scale(1.15); } }
+.rise { opacity: 0; animation: rise 10s ease-out infinite; }
+@keyframes rise { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 0.85; } 100% { opacity: 0; transform: translate(30px,-300px); } }
+.eggfound { animation: eggfound 9s steps(1) infinite; }
+@keyframes eggfound { 0%,55% { opacity: 1; } 56%,95% { opacity: 0; } 96%,100% { opacity: 1; } }
+.treeleaf { opacity: 0; animation: treeleaf 7s ease-in infinite; }
+@keyframes treeleaf { 0% { opacity: 0; transform: translate(0,0) rotate(0); } 10% { opacity: 1; } 100% { opacity: 0; transform: translate(-70px,160px) rotate(220deg); } }
 
 @media (max-aspect-ratio: 4/5) {
   #a { transform: translate(780px, 0); }

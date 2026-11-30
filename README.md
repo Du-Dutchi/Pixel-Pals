@@ -4,16 +4,23 @@ A cozy pixel-art platformer that lives behind your Claude conversation. Little c
 
 ![Pixel Pals on a spring day](docs/day.png)
 
-| Rainy autumn | Clear summer night |
+| Rainy autumn | Christmas night |
 | --- | --- |
-| ![Rain](docs/rain.png) | ![Night](docs/night.png) |
+| ![Rain](docs/rain.png) | ![Christmas](docs/night.png) |
+| **Snowy winter** | **Halloween dusk** |
+| ![Winter](docs/winter.png) | ![Halloween](docs/halloween.png) |
 
 ## What it does
 
 - **Live sky.** The sun and moon move across the sky using your real sunrise and sunset times. Dawn is pink, the day is blue, sunset is golden and night is starry.
 - **Your weather.** The scene checks the current weather about every 25 minutes. You'll see clear skies, clouds, fog, drizzle, rain (critters bring umbrellas and splash in puddles), storms, snow and wind. On hot sunny days there's a beach scene.
-- **Seasons.** Blossoms and petals in spring, green trees and butterflies in summer, falling leaves in autumn, bare trees and beanies in winter. It knows which hemisphere you're in.
-- **Always a little different.** Every 10 minutes it rolls a new cast, new outfits and new scenery (rolling hills, peaks or mesas, with trees, rocks and flowers in new places).
+- **Seasons.** It knows which hemisphere you're in.
+  - **Spring:** green hills dotted with flowers, blossom trees, petals and butterflies. Critters fly kites and tend gardens.
+  - **Summer:** light green hills, beach days and water-drop fights.
+  - **Autumn:** golden hills, yellow and orange trees dropping leaves, leaves in the wind, and jumping into leaf piles.
+  - **Winter:** pastel yellow hills capped with snow, snowflakes in the air, snowmen, snowball fights, sledding and ice skating.
+- **Festivals.** Critters dress up and celebrate from a week before to a week after each event: New Year's, Lunar New Year, Valentine's Day, Easter, Halloween, Thanksgiving and Christmas. When two events are close together, the first ends the day after its date and the next starts the day after that (Christmas runs to 26 December, then New Year's runs from 27 December to 8 January). Expect Santa hats and a twinkling tree, gift swaps, fireworks and confetti, lanterns and a dragon dance, hearts, egg hunts with bunny ears, pumpkins, ghosts, witches and bats, and a Thanksgiving feast.
+- **Always a little different.** Every 10 minutes it rolls a new cast, new outfits and new scenery: two or three ranges of rolling hills, peaks, mesas, dunes or cliffs, with trees, rocks and flowers in new places.
 - **A warm theme.** The app's colors become cream and clay in light mode and plum in dark mode. The chat panels are lightly frosted so text stays readable.
 
 The scene shows in the **Claude desktop app and mobile apps**. Terminals don't draw backdrops.
@@ -55,6 +62,9 @@ This looks up the city and sets the time zone, the weather location and the hemi
 | `/pals-weather` | Shows the weather it's drawing (temperature, cloud, wind, sunrise and sunset) |
 | `/pals-weather <kind>` | Previews a weather: `clear`, `partly`, `cloudy`, `fog`, `drizzle`, `rain`, `storm` or `snow` |
 | `/pals-weather live` | Goes back to the real weather |
+| `/pals-festival` | Shows the festival on now, or the next one and its dates |
+| `/pals-festival <name>` | Previews one: `newyear`, `lunar`, `valentine`, `easter`, `halloween`, `thanksgiving` or `christmas`. `none` turns festivals off, `auto` follows the calendar again |
+| `/pals-season <season>` | Previews `spring`, `summer`, `autumn` or `winter`. `auto` follows the calendar again |
 | `/pals-shuffle` | Rolls a fresh cast and landscape right now |
 
 ## Weather data and privacy
@@ -73,6 +83,7 @@ Without them the scene still runs, following the clock with partly cloudy skies.
 It's a Claude Code mod (a hooks module):
 
 - `hooks/register.tsx` sets the theme, registers the commands, fetches the weather and redraws the backdrop on a timer.
+- `hooks/festive.ts` works out the festival dates, including Easter and Lunar New Year, which move each year.
 - `hooks/scene.ts` generates the SVG scene from the hour, weather, season and a random seed. All the art is plain pixel paths with CSS animation, and no images.
 - `hooks/make-colors.js` builds the app color palette.
 

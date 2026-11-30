@@ -2,7 +2,9 @@ import type { Register, ThemeSetArgs } from 'claude-code'
 
 import { makeColors } from './make-colors.js'
 import { buildScene, seasonOf, timeOfDay, weatherKind } from './scene.js'
-import type { Weather, WeatherKind } from './scene.js'
+import type { Season, Weather, WeatherKind } from './scene.js'
+import { FESTIVAL_NAMES, FESTIVALS, festivalNote, festivalOn } from './festive.js'
+import type { Festival } from './festive.js'
 
 // Warm clay and cream by day, a plum night sky after dark.
 const { theme, problems } = makeColors({
@@ -79,25 +81,36 @@ async function storedWeather($: Store, place: Place): Promise<Stored | undefined
   return w && w.place === place.name ? w : undefined
 }
 
-/** The local hour (0 to 24, with fractions) and month (0 to 11) in a time zone. */
-function localTime(ms: number, tz: string, fallbackOffset: number): { hour: number; month: number } {
+type LocalTime = { hour: number; year: number; month: number; day: number }
+
+/** The local hour (0 to 24, with fractions) and date (month 0 to 11) in a time zone. */
+function localTime(ms: number, tz: string, fallbackOffset: number): LocalTime {
   try {
     const parts = new Intl.DateTimeFormat('en-GB', {
       timeZone: tz,
       hour: '2-digit',
       minute: '2-digit',
+      year: 'numeric',
       month: 'numeric',
+      day: 'numeric',
       hourCycle: 'h23',
     }).formatToParts(new Date(ms))
     const get = (type: string) => Number(parts.find(p => p.type === type)?.value)
-    const [h, m, mo] = [get('hour'), get('minute'), get('month')]
-    if ([h, m, mo].every(Number.isFinite)) return { hour: (h % 24) + m / 60, month: mo - 1 }
+    const [h, m, y, mo, d] = [get('hour'), get('minute'), get('year'), get('month'), get('day')]
+    if ([h, m, y, mo, d].every(Number.isFinite)) return { hour: (h % 24) + m / 60, year: y, month: mo - 1, day: d }
   } catch {
     // no Intl, or an unknown zone: use the offset the weather service gave
   }
   const local = new Date(ms + fallbackOffset * 3600e3)
-  return { hour: local.getUTCHours() + local.getUTCMinutes() / 60, month: local.getUTCMonth() }
+  return {
+    hour: local.getUTCHours() + local.getUTCMinutes() / 60,
+    year: local.getUTCFullYear(),
+    month: local.getUTCMonth(),
+    day: local.getUTCDate(),
+  }
 }
+
+const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter']
 
 function clockHour(iso: unknown): number | undefined {
   if (typeof iso !== 'string') return undefined
@@ -190,6 +203,14 @@ export const register: Register = on => {
       description: 'Show the weather Pixel Pals is drawing, or preview one: /pals-weather rain (clear, partly, cloudy, fog, drizzle, storm, snow, live)',
     })
     await $.command.register({
+      name: 'pals-festival',
+      description: `Show the festival Pixel Pals is celebrating, or preview one: /pals-festival halloween (${FESTIVALS.join(', ')}, none, auto)`,
+    })
+    await $.command.register({
+      name: 'pals-season',
+      description: 'Preview a season: /pals-season winter (spring, summer, autumn, winter, auto)',
+    })
+    await $.command.register({
       name: 'pals-shuffle',
       description: 'Roll a fresh cast and landscape of Pixel Pals right now',
     })
@@ -257,6 +278,41 @@ export const register: Register = on => {
     }
   })
 
+  on('command.run', { command: 'pals-festival' }, async ($, e) => {
+    const want = e.args.trim().toLowerCase()
+    if (want === 'auto') {
+      await $.store.set('festivalOverride', '')
+      return { text: 'Festivals follow the calendar again.' }
+    }
+    if (want === 'none' || FESTIVALS.includes(want as Festival)) {
+      await $.store.set('festivalOverride', want)
+      return {
+        text: want === 'none' ? 'Festivals are off. /pals-festival auto turns them back on.' : `Previewing ${FESTIVAL_NAMES[want as Festival]}. /pals-festival auto goes back to the calendar.`,
+      }
+    }
+    if (want) return { text: `Try one of: ${FESTIVALS.join(', ')}, none or auto.` }
+    const place = await placeOf($)
+    const w = await storedWeather($, place)
+    const t = localTime(await $.clock.now(), place.tz, w?.offset ?? 0)
+    const override = await $.store.get('festivalOverride')
+    return {
+      text:
+        festivalNote(t.year, t.month, t.day) +
+        (override ? ` (You're previewing ${override === 'none' ? 'no festival' : FESTIVAL_NAMES[override as Festival]}; /pals-festival auto goes back.)` : ''),
+    }
+  })
+
+  on('command.run', { command: 'pals-season' }, async ($, e) => {
+    const want = e.args.trim().toLowerCase()
+    if (want === 'auto' || !want) {
+      await $.store.set('seasonOverride', '')
+      return { text: 'Seasons follow the calendar again.' }
+    }
+    if (!SEASONS.includes(want as Season)) return { text: `Try one of: ${SEASONS.join(', ')}, or auto.` }
+    await $.store.set('seasonOverride', want)
+    return { text: `Previewing ${want}. /pals-season auto goes back to the calendar.` }
+  })
+
   on('command.run', { command: 'pals-shuffle' }, async $ => {
     await $.store.set('shuffle', Math.floor(Math.random() * 1e9))
     return { text: 'Rolled a fresh cast of Pixel Pals.' }
@@ -276,7 +332,15 @@ export const register: Register = on => {
 
     const local = localTime(now, place.tz, w?.offset ?? 0)
     const hour = w ? skyHour(local.hour, w.sunrise, w.sunset) : local.hour
-    const season = seasonOf(local.month, place.lat)
+    const seasonOverride = await $.store.get('seasonOverride')
+    const season: Season = SEASONS.includes(seasonOverride as Season) ? (seasonOverride as Season) : seasonOf(local.month, place.lat)
+    const festivalOverride = await $.store.get('festivalOverride')
+    const festival: Festival | undefined =
+      festivalOverride === 'none'
+        ? undefined
+        : FESTIVALS.includes(festivalOverride as Festival)
+          ? (festivalOverride as Festival)
+          : festivalOn(local.year, local.month, local.day)
     const previewing = typeof override === 'string' && KINDS.includes(override as WeatherKind)
     const kind: WeatherKind = previewing ? (override as WeatherKind) : w ? weatherKind(w.code) : 'partly'
     const coverFor: Record<WeatherKind, number> = { clear: 5, partly: 40, cloudy: 90, fog: 80, drizzle: 85, rain: 95, storm: 100, snow: 90 }
@@ -290,8 +354,8 @@ export const register: Register = on => {
 
     return (
       <Svg
-        source={buildScene({ hour, seed, weather, season })}
-        alt={`A pixel-art platformer on a ${kind} ${season} ${timeOfDay(hour)} where little clay-colored critters play, nap, dance and help each other`}
+        source={buildScene({ hour, seed, weather, season, festival })}
+        alt={`A pixel-art platformer on a ${kind} ${season} ${timeOfDay(hour)}${festival ? `, dressed up for ${FESTIVAL_NAMES[festival]},` : ''} where little clay-colored critters play, nap, dance and help each other`}
         isInteractive
       />
     )

@@ -1,0 +1,10 @@
+{
+  "extraKnownMarketplaces": {
+    "pixel-pals": {
+      "source": { "source": "github", "repo": "Du-Dutchi/pixel-pals" }
+    }
+  },
+  "enabledPlugins": {
+    "pixel-pals@pixel-pals": true
+  }
+}

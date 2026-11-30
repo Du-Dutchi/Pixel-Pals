@@ -573,8 +573,6 @@ const BASKET = art(['T....T', '.T..T.', 'TTTTTT', 'TYTFTT', '.TTTT.'])
 const PUMPKIN = ['....G....', '..FFGFF..', '.FFFFFFF.', 'FFEFFFEFF', 'FFFFFFFFF', 'FFEEEEEFF', '.FFFFFFF.', '..FFFFF..']
 const BAT = art(['K.......K', 'KK.KKK.KK', '.KKKKKKK.', '...K.K...'])
 const PIE = art(['..YYYY..', '.YFFFFY.', 'YYYYYYYY'])
-const TURKEY = art(['..TTTT...', '.TFFFFT..', 'TFFFFFFT.', '.TTTTTT..', '..W..W...'])
-const TABLE = ['TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT', '.T............................T.', '.T............................T.', '.T............................T.']
 const CANDY = art(['.FFFF.', 'FKFFKF', 'FFFFFF', '.FFFF.'])
 const LANTERN = art(['..K..', '.RRR.', 'RRYRR', 'RRYRR', 'RRYRR', '.RRR.', '..Y..', '..Y..'])
 
@@ -662,12 +660,24 @@ const pumpkinPatch: Activity = (ctx, x, y) => {
   return s
 }
 
+const ROAST = [
+  '....DDDD.....',
+  '..DDBBBBDD...',
+  '.DBBLLBBBBD..',
+  'DBBLBBBBBBBDW',
+  'DBBBBBBBBBBDW',
+  '.DDBBBBBBDD..',
+  'PPPPPPPPPPPPP',
+]
+const SMALL_TABLE = ['TTTTTTTTTTTTTTTT', '.T............T.', '.T............T.', '.T............T.']
+
 const feast: Activity = (ctx, x, y) => {
-  let s = ''
-  for (let i = 0; i < 3; i++) s += at(x + 50 + i * 85, y - 62, critter(ctx, i === 1 ? 'happy' : 'wink', 'leafcrown'), 'sway', anim(range(ctx.rng, 3, 4), -i))
-  s += `<g transform="translate(${x + 30} ${y - 22})">${paths(TABLE, { T: '#8a5a3c' })}</g>`
-  s += at(x + 60, y - 45, PIE) + at(x + 130, y - 47, TURKEY) + at(x + 220, y - 45, PIE)
-  s += at(x + 150, y - 110, HEART, 'note', anim(4, 0))
+  const dim = (c: string) => mix(c, '#1a1630', (1 - ctx.light) * 0.35)
+  let s = `<g transform="translate(${x + 115} ${y - 20})">${paths(SMALL_TABLE, { T: dim('#8a5a3c') })}</g>`
+  s += `<g transform="translate(${x + 122} ${y - 55})">${paths(ROAST, { D: dim('#8a4a24'), B: dim('#c77a3a'), L: dim('#e0a05a'), W: '#fff7ec', P: '#fff7ec' })}</g>`
+  s += at(x + 40, y - 50, critter(ctx, 'happy', 'leafcrown') + emote(ctx, 20, -40), 'hop', anim(range(ctx.rng, 3, 4.5), 0))
+  s += at(x + 210, y - 50, critter(ctx, 'happy', 'leafcrown'), 'hop', anim(range(ctx.rng, 3, 4.5), -1.6))
+  s += at(x + 147, y - 95, HEART, 'note', anim(4, 0))
   return s
 }
 
